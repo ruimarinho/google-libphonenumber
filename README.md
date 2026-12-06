@@ -325,7 +325,7 @@ A small subset of tests guarantees that the main library functions are working a
 npm test
 ```
 
-`npm test` rebuilds `dist` from `src` before testing. To test the committed `dist` without rebuilding, use `npm run testonly`.
+The `dist` bundle is built from `src` and is not committed to the repository. `npm install` builds it and `npm test` rebuilds it before testing. To test the existing build without rebuilding, use `npm run testonly`.
 
 ## Release
 
@@ -335,16 +335,14 @@ Updating to a new `libphonenumber` version releases automatically:
 npm run update -- <version>
 ```
 
-This replaces `src` with the upstream release and commits it as `Update libphonenumber@<version>`. Once that commit lands on `master`, the release workflow bumps the patch version and pushes a tag. The tag triggers the publish workflow, which rebuilds `dist` from `src` and publishes to npm via [trusted publishing](https://docs.npmjs.com/trusted-publishers) — no npm tokens or one-time passwords involved.
+This replaces `src` with the upstream release and commits it as `Update libphonenumber@<version>`. Once that commit lands on `master`, the release workflow bumps the patch version and pushes a tag. The tag triggers the publish workflow, which builds `dist` from `src` and publishes to npm via [trusted publishing](https://docs.npmjs.com/trusted-publishers) — no npm tokens or one-time passwords involved.
 
 Any other change is released by tagging it manually:
 
 ```sh
-npm version [<newversion> | major | minor | patch] --ignore-scripts -m "Release %s"
+npm version [<newversion> | major | minor | patch] -m "Release %s"
 git push --follow-tags
 ```
-
-The `--ignore-scripts` flag skips the local `dist` rebuild; the CI-built artifact is what ships, so the committed `dist` may lag behind `src` between releases.
 
 ## Acknowledgments
 

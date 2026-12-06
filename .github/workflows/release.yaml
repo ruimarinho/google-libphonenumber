@@ -23,12 +23,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      # --ignore-scripts skips the local dist rebuild, matching the
-      # documented release process — the publish workflow rebuilds dist
-      # from src and that artifact is what ships to npm.
       - name: Bump version and tag
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          npm version patch --ignore-scripts -m "Release %s"
+          npm version patch -m "Release %s"
       - run: git push --follow-tags origin master
