@@ -337,6 +337,8 @@ npm run update -- <version>
 
 This replaces `src` with the upstream release and commits it as `Update libphonenumber@<version>`. Once that commit lands on `master`, the release workflow bumps the patch version and pushes a tag. The tag triggers the publish workflow, which builds `dist` from `src` and publishes to npm via [trusted publishing](https://docs.npmjs.com/trusted-publishers) — no npm tokens or one-time passwords involved.
 
+The upstream workflow checks for new `libphonenumber` releases daily and runs the update script itself, opening a pull request with the new sources. Merging it releases as above. It can also be run by hand from the Actions tab, as a dry run by default.
+
 Any other change is released by tagging it manually:
 
 ```sh
