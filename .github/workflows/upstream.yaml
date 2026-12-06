@@ -1,0 +1,136 @@
+name: Upstream
+
+# Open a pull request whenever google/libphonenumber publishes a release
+# newer than the one tracked here. The pull request is titled after the
+# update commit, so merging it triggers the release workflow.
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Prepare the update without pushing it or opening a pull request
+        type: boolean
+        default: true
+
+concurrency:
+  group: upstream
+
+jobs:
+  update:
+    name: Check Upstream Release
+    if: github.repository == 'ruimarinho/google-libphonenumber'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Pushes go through the deploy key because, unlike the workflow
+      # token, they trigger the CI workflow on the pull request.
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      - name: Compare versions
+        id: versions
+        run: |
+          latest=$(gh api repos/google/libphonenumber/releases/latest --jq .tag_name)
+          latest=${latest#v}
+
+          # The tracked version is the one named by the most recent
+          # update commit on master.
+          tracked=$(git log -1 --format=%B -E --grep='^Update libphonenumber@[0-9]+\.[0-9]+\.[0-9]+$' HEAD \
+            | grep -m1 -oE '^Update libphonenumber@[0-9]+\.[0-9]+\.[0-9]+$' \
+            | cut -d@ -f2 || true)
+
+          for version in "$latest" "$tracked"; do
+            if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Could not determine versions (latest \"$latest\", tracked \"$tracked\")."
+
+              exit 1
+            fi
+          done
+
+          newest=$(printf '%s\n%s\n' "$tracked" "$latest" | sort -V | tail -n1)
+
+          if [ "$latest" = "$tracked" ] || [ "$newest" != "$latest" ]; then
+            echo "Tracking $tracked, latest upstream release is $latest. Nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+
+            exit 0
+          fi
+
+          branch=support/update-libphonenumber-${latest//./-}
+
+          echo "Tracking $tracked, latest upstream release is $latest." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Check for an existing update
+        id: existing
+        if: steps.versions.outputs.version
+        env:
+          BRANCH: ${{ steps.versions.outputs.branch }}
+        run: |
+          pr=$(gh pr list --head "$BRANCH" --state all --json number,state --jq '.[0] | select(.) | "#\(.number) (\(.state | ascii_downcase))"')
+
+          if [ -n "$pr" ]; then
+            echo "Pull request $pr already exists for $BRANCH. Nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+
+            exit 0
+          fi
+
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            echo "::error::Branch $BRANCH exists without a pull request. Delete it or open the pull request by hand."
+
+            exit 1
+          fi
+
+          echo "proceed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Update sources
+        if: steps.existing.outputs.proceed
+        env:
+          VERSION: ${{ steps.versions.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bin/update.sh "$VERSION"
+          git show --stat HEAD
+
+      - name: Open pull request
+        if: steps.existing.outputs.proceed && env.DRY_RUN != 'true'
+        env:
+          BRANCH: ${{ steps.versions.outputs.branch }}
+          VERSION: ${{ steps.versions.outputs.version }}
+        run: |
+          git push origin "HEAD:refs/heads/$BRANCH"
+
+          notes="https://github.com/google/libphonenumber/releases/tag/v$VERSION"
+
+          url=$(gh pr create \
+            --base master \
+            --head "$BRANCH" \
+            --title "Update libphonenumber@$VERSION" \
+            --body "Updates \`src\` to libphonenumber [v$VERSION]($notes). Opened by the [upstream workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Merging releases a new patch version.")
+
+          # The pull request was opened with the workflow token, so CI did
+          # not run on it. Pushing the same change again as a new commit
+          # through the deploy key reports the required checks.
+          previous=$(git rev-parse HEAD)
+          GIT_COMMITTER_DATE="@$(( $(git log -1 --format=%ct) + 1 )) +0000" git commit --amend --no-edit
+          git push --force-with-lease="refs/heads/$BRANCH:$previous" origin "HEAD:refs/heads/$BRANCH"
+
+          echo "Opened $url." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Report dry run
+        if: steps.existing.outputs.proceed && env.DRY_RUN == 'true'
+        env:
+          BRANCH: ${{ steps.versions.outputs.branch }}
+        run: echo "Dry run, $BRANCH was not pushed and no pull request was opened." | tee -a "$GITHUB_STEP_SUMMARY"
