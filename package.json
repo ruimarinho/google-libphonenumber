@@ -52,6 +52,10 @@
     "mocha": "^12.0.3",
     "should": "^11.1.0"
   },
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8"
+  },
   "engines": {
     "node": ">=0.10"
   },
