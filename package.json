@@ -18,7 +18,6 @@
     "dist"
   ],
   "keywords": [
-    "browserify",
     "e164",
     "format",
     "formatting",
@@ -40,8 +39,7 @@
     "prepare": "npm run build",
     "test": "npm run build && npm run testonly",
     "testonly": "mocha $npm_package_options_mocha",
-    "update": "bin/update.sh",
-    "version": "npm run build && git add -A dist"
+    "update": "bin/update.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
